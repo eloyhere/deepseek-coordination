@@ -44,6 +44,7 @@ interface PendingDialog {
   resolve: (answer: DialogApprovalOutcome | DialogAnswers) => void
   reject: (reason: unknown) => void
   removeAbort?: () => void
+  removeHandoff?: () => void
 }
 /** Structural seam: no runtime imports of optional Harness question services. */
 interface DialogContext {
@@ -52,6 +53,16 @@ interface DialogContext {
   effect(factory: () => () => void, label: string): unknown
   get(name: 'userQuestions'): QuestionWaitService | undefined
 }
+
+/**
+ * How long a captured dialog waits for the client to show it.
+ *
+ * The client discovers pending dialogs by polling. If that poll never happens
+ * (a hidden window, a session whose seat did not mount, a slow first frame),
+ * the request would otherwise wait forever while DSH holds the turn open. After
+ * this grace period the gate hands the request back to DSH's own dialog.
+ */
+const CLIENT_HANDOFF_MS = 4000
 
 export class DialogGate {
   private readonly pending = new Map<string, PendingDialog>()
@@ -75,7 +86,7 @@ export class DialogGate {
             ...(typeof request.reason === 'string' ? { reason: request.reason } : {}),
             ...(request.displayReason === undefined ? {} : { displayReason: { ...request.displayReason } }),
           }
-          return await this.open(session, view, request.signal) as DialogApprovalOutcome
+          return await this.open(session, view, request.signal, next) as DialogApprovalOutcome
         }, { prepend: true }))
         disposers.push(ctx.on('user-questions/request', async (request, next) => {
           const session = request.agent?.id
@@ -87,7 +98,7 @@ export class DialogGate {
           }
           const releaseWait = this.claimWait(ctx, request)
           try {
-            return await this.open(session, view, request.signal) as DialogAnswers
+            return await this.open(session, view, request.signal, next) as DialogAnswers
           } finally {
             releaseWait?.()
           }
@@ -183,10 +194,27 @@ export class DialogGate {
     return () => controller.abort()
   }
 
-  private open(session: string, view: PendingDialogView, signal?: AbortSignal): Promise<DialogApprovalOutcome | DialogAnswers> {
+  private open(
+    session: string,
+    view: PendingDialogView,
+    signal?: AbortSignal,
+    next?: () => Promise<unknown>,
+  ): Promise<DialogApprovalOutcome | DialogAnswers> {
     return new Promise((resolve, reject) => {
       const entry: PendingDialog = { session, view, resolve, reject }
       this.pending.set(view.id, entry)
+      // Grace period for the client to render this dialog. When it never
+      // arrives, hand the request to DSH so the turn cannot wait forever on a
+      // dialog nobody is showing.
+      if (next !== undefined) {
+        const timer = setTimeout(() => {
+          if (this.pending.get(view.id) !== entry) return
+          this.pending.delete(view.id)
+          entry.removeAbort?.()
+          void (next() as Promise<DialogApprovalOutcome | DialogAnswers>).then(resolve, reject)
+        }, CLIENT_HANDOFF_MS)
+        entry.removeHandoff = () => clearTimeout(timer)
+      }
       if (signal !== undefined) {
         const abort = (): void => {
           if (view.kind === 'questions' && asRecord(signal.reason)?.code === 'ASK_TIMED_OUT') {
@@ -213,6 +241,7 @@ export class DialogGate {
     if (this.pending.get(entry.view.id) !== entry) return false
     this.pending.delete(entry.view.id)
     entry.removeAbort?.()
+    entry.removeHandoff?.()
     return true
   }
 }

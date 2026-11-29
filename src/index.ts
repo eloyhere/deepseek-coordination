@@ -82,12 +82,32 @@ export async function apply(ctx: Context, config: CoordinationConfig): Promise<v
   const notifications = new NotificationCenter()
   const host = new AmpHost(ctx, config, protocol)
   const dialogs = new DialogGate(host)
-  // Approval and question dialogs stay with DSH. This plugin used to intercept
-  // both waterfalls per agent, mirror them into a queue the client polled every
-  // few seconds, and render its own modal. That poll ran on every session
-  // switch, and when the renderer did not mount the captured question was never
-  // answered, which looked like a frozen turn. Native dialogs are used instead;
-  // `dialogs` stays for the diagnostic route only.
+  if (config.routes || config.notifications) dialogs.attach(ctx)
+  // DSH binds the approval and user-question waterfalls per agent scope, so a
+  // session whose agent was composed before this activation does not see the
+  // gate and falls back to the native dialog. Attach to every live agent and
+  // every future one (the same pattern as the file takeover guards).
+  {
+    const gateRoot = ((ctx as unknown as { root?: unknown }).root ?? ctx) as unknown as {
+      agents?: { list?: () => readonly unknown[] }
+      on?: (name: string, listener: (payload: { agent?: unknown }) => void) => (() => void) | undefined
+    }
+    const attachGate = (agent: unknown): void => {
+      const agentCtx = (agent as { ctx?: unknown } | undefined)?.ctx
+      if (agentCtx === undefined || agentCtx === null) return
+      try {
+        dialogs.attach(agentCtx as Context)
+      } catch {
+        // An agent context that cannot host the listeners keeps native dialogs.
+      }
+    }
+    for (const agent of gateRoot.agents?.list?.() ?? []) attachGate(agent)
+    try {
+      gateRoot.on?.('agent/created', (payload) => attachGate(payload.agent))
+    } catch {
+      // This composition does not dispatch `agent/created`.
+    }
+  }
 
   // DSH owns the interface language on the client; start from the process
   // locale and let the client report the language it actually renders.
@@ -187,7 +207,7 @@ export async function apply(ctx: Context, config: CoordinationConfig): Promise<v
           host,
           notifications,
           dialogs,
-          version: '0.31.3',
+          version: '0.31.4',
           clientGraph,
           sync: () => sync.status(),
           // `/amp/context` is polled by the conversation panel, so it must stay

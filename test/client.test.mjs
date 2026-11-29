@@ -7,7 +7,7 @@ import * as React from 'react'
 
 const require = createRequire(import.meta.url)
 
-test('client bundle registers a lazy-CJS factory and two slots', async () => {
+test('client bundle registers a lazy-CJS factory and three slots', async () => {
   let registration
   globalThis.window = {
     __ModuleLoader__: {
@@ -63,6 +63,7 @@ test('client bundle registers a lazy-CJS factory and two slots', async () => {
   }
   assert.ok(table.ja.protocol.length > 0)
   assert.deepEqual(registered.map((entry) => entry.name).sort(), [
+    'conversation.input.dock',
     'conversation.input.dock',
     'settings.section',
   ])

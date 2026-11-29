@@ -15,6 +15,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [Repository history](README.md#repository-history-and-license). `Auto-commit: typecheck-passing snapshot`
 > commits are internal checkpoints, not releases.
 
+## [0.31.4] - 2026-11-29
+
+### Fixed
+
+- **The takeover dialogs are back, and they can no longer strand a turn.** 0.31.3
+  removed the approval and question interception to stop the polling; that also
+  removed the plugin's own dialogs. Both are restored here, with the actual defect
+  fixed instead: a captured request that no client renders within four seconds is
+  handed back to DSH's native dialog, so a missing or late renderer can no longer
+  leave DSH waiting while the turn looks frozen. The queued entry is removed
+  before the handoff, so a late client poll cannot answer a request twice.
+- **A session switch no longer polls on mount.** The dialog seat waited 800 ms
+  and the notification seat fired immediately; both now schedule their first
+  request instead of running one during the switch, and the intervals move from
+  800/1200 ms to 1200/2500 ms. The visibility listener still resumes immediately
+  when a window wakes, so a background tab costs nothing.
+
+### Verified
+
+- `npm run typecheck` clean.
+- `npm test`: **235/235** pass, including the restored dialog-gate suite.
+
 ## [0.31.3] - 2026-11-29
 
 ### Changed

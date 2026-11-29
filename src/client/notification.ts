@@ -57,7 +57,7 @@ const MuiTypography = Typography as unknown as MuiComponent
 
 const ROUTE = '/deepseek-coordination/notify/pending'
 /** One poll every 1.2 s: the tool call lands in the GUI within a beat. */
-const POLL_INTERVAL = 1200
+const POLL_INTERVAL = 2500
 /** A slow host must not stack requests. */
 const POLL_TIMEOUT = 2000
 /** Client-side bound on the local queue; the host already bounds its own. */
@@ -278,7 +278,9 @@ export function NotificationHost(props: NotificationHostProps): React.ReactEleme
       if (outcome.items.length === 0) return
       setQueue((current) => [...current, ...outcome.items].slice(-MAX_LOCAL_QUEUE))
     }
-    void tick()
+    // Wait one interval instead of fetching on mount: switching sessions must
+    // not fire a request before the new conversation has painted.
+    window.setTimeout(() => { void tick() }, POLL_INTERVAL)
     const timer = window.setInterval(() => { void tick() }, POLL_INTERVAL)
     // The interval skips fetches while the window is hidden; resume on the
     // first visible frame instead of waiting for the next tick.

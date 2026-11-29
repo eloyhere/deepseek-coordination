@@ -135,7 +135,7 @@ export function DialogHost({ sessionId }: { sessionId?: string }): React.ReactEl
     const schedule = (): void => {
       if (disposed) return
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => { void tick() }, 800)
+      timer = window.setTimeout(() => { void tick() }, 1200)
     }
     const tick = async (): Promise<void> => {
       if (disposed || inFlight) return
@@ -166,7 +166,9 @@ export function DialogHost({ sessionId }: { sessionId?: string }): React.ReactEl
       }
     }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
-    void tick()
+    // Delay the first poll: a session switch must not fire one on mount, and
+    // the visibility listener still resumes immediately when a window wakes.
+    schedule()
     return () => {
       disposed = true
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
