@@ -66,6 +66,8 @@ const CLIENT_HANDOFF_MS = 4000
 
 export class DialogGate {
   private readonly pending = new Map<string, PendingDialog>()
+  /** Last time a client asked this session for its pending dialogs. */
+  private readonly lastPoll = new Map<string, number>()
   private disposed = false
 
   constructor(private readonly host: Pick<AmpHost, 'preferencesForSession'>) {}
@@ -120,6 +122,9 @@ export class DialogGate {
 
   /** Polling also retires dialogs whose workspace takeover was switched off. */
   list(session: string): PendingDialogView[] {
+    // A poll proves a client is watching this session: the handoff timer reads
+    // this timestamp instead of measuring how long the dialog has existed.
+    this.lastPoll.set(session, Date.now())
     this.checkPreferences()
     return [...this.pending.values()]
       .filter((entry) => entry.session === session)
@@ -160,6 +165,7 @@ export class DialogGate {
   dispose(): void {
     this.disposed = true
     for (const entry of this.pending.values()) this.settle(entry, this.cancelled(entry))
+    this.lastPoll.clear()
   }
 
   private enabled(session: string): boolean {
@@ -207,13 +213,23 @@ export class DialogGate {
       // arrives, hand the request to DSH so the turn cannot wait forever on a
       // dialog nobody is showing.
       if (next !== undefined) {
-        const timer = setTimeout(() => {
-          if (this.pending.get(view.id) !== entry) return
-          this.pending.delete(view.id)
-          entry.removeAbort?.()
-          void (next() as Promise<DialogApprovalOutcome | DialogAnswers>).then(resolve, reject)
-        }, CLIENT_HANDOFF_MS)
-        entry.removeHandoff = () => clearTimeout(timer)
+        const arm = (): void => {
+          const timer = setTimeout(() => {
+            if (this.pending.get(view.id) !== entry) return
+            // Keep waiting while a client keeps polling: that means the dialog
+            // is on screen and a human is looking at it. Only a full grace
+            // period of silence means no renderer ever arrived.
+            if (Date.now() - (this.lastPoll.get(session) ?? 0) < CLIENT_HANDOFF_MS) {
+              arm()
+              return
+            }
+            this.pending.delete(view.id)
+            entry.removeAbort?.()
+            void (next() as Promise<DialogApprovalOutcome | DialogAnswers>).then(resolve, reject)
+          }, CLIENT_HANDOFF_MS)
+          entry.removeHandoff = () => clearTimeout(timer)
+        }
+        arm()
       }
       if (signal !== undefined) {
         const abort = (): void => {

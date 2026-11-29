@@ -281,6 +281,21 @@ test('a timed wait that already expired preserves its business error instead of 
   assert.equal(f.native.questions, 0)
 })
 
+test('a polling client keeps the dialog past the handoff window', { timeout: 20000 }, async (t) => {
+  const f = await fixture(t)
+  const result = f.approval()
+  const [view] = await f.pending()
+  // Poll like the mounted seat does, for longer than the handoff window: the
+  // dialog must stay put because a client is clearly showing it.
+  for (let index = 0; index < 5; index++) {
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    assert.equal((await f.pending()).length, 1, `dialog was taken away after ${index + 1} polls`)
+  }
+  assert.equal((await f.answer('a', view.id, { outcome: 'allowed-once' })).status, 200)
+  assert.equal(await result, 'allowed-once')
+  assert.equal(f.native.approval, 0)
+})
+
 test('dialog routes reject malformed input and wrong methods', { timeout: 10000 }, async (t) => {
   const f = await fixture(t)
   for (const path of ['/dialogs/answer', '/dialogs/cancel']) {

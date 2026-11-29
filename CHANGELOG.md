@@ -15,6 +15,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [Repository history](README.md#repository-history-and-license). `Auto-commit: typecheck-passing snapshot`
 > commits are internal checkpoints, not releases.
 
+## [0.31.5] - 2026-11-29
+
+### Fixed
+
+- **A dialog that is on screen is no longer closed after four seconds.** 0.31.4
+  armed a single handoff timer when the request was captured, so every dialog —
+  including the one a user was reading — was taken away after four seconds and
+  the turn fell back to DSH's native prompt. The gate now records the last poll
+  per session: while the mounted seat keeps asking for pending dialogs, the
+  timer re-arms and the dialog stays. Only a full four seconds without any poll
+  (no renderer, closed tab, hidden window) hands the request to DSH.
+- A new regression test polls the pending route past the handoff window and
+  asserts the dialog survives until it is answered.
+
+### Verified
+
+- `npm run typecheck` clean.
+- `npm test`: **236/236** pass.
+
 ## [0.31.4] - 2026-11-29
 
 ### Fixed
