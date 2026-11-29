@@ -3,15 +3,11 @@
  * The host consumes approval/question waterfalls; the shared Modal adapter
  * replaces host presentation while preserving its callbacks.
  */
-import * as React from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { NotificationHost } from './notification.js'
-import { DialogHost } from './dialogs.js'
 import { AmpPanel } from './panel.js'
 import { AmpSettings } from './settingsPanel.js'
 import { AMP_COPY } from './ampCopy.js'
@@ -32,15 +28,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 const dictionaries = AMP_COPY
 
-function NotificationSeat(props: PropsRuntime<'conversation.input.dock'>): React.ReactElement {
-  const seat = props as unknown as { sessionId?: string; session?: { id?: string } }
-  const sessionId = seat.sessionId ?? seat.session?.id
-  return React.createElement(React.Fragment, null,
-    React.createElement(NotificationHost, { sessionId }),
-    React.createElement(DialogHost, { sessionId }),
-  )
-}
-
 function reportClient(payload: Record<string, unknown>): void {
   try {
     if (typeof fetch !== 'function' || typeof location === 'undefined') return
@@ -48,7 +35,7 @@ function reportClient(payload: Record<string, unknown>): void {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, locale: currentLocale(), version: '0.31.2', href: location.href }),
+      body: JSON.stringify({ ...payload, locale: currentLocale(), version: '0.31.3', href: location.href }),
     }).catch(() => undefined)
   } catch {
     // Diagnostics must never break the plugin.
@@ -90,26 +77,13 @@ export function apply(ctx: Context): void {
   }
 
   ctx.slots.inject('conversation.input.dock', () => {
-    const disposers: Array<() => void> = []
-    try {
-      disposers.push(register('conversation.input.dock:notifications', {
-        name: 'conversation.input.dock',
-        id: 'deepseek-coordination.notifications',
-        order: 80,
-      }, NotificationSeat))
-      disposers.push(register('conversation.input.dock:amp', {
-        name: 'conversation.input.dock',
-        id: 'deepseek-coordination.amp',
-        order: 90,
-        locale: NS,
-      }, AmpPanel))
-    } catch (error) {
-      for (const dispose of disposers) dispose()
-      throw error
-    }
-    return () => {
-      for (const dispose of disposers.reverse()) dispose()
-    }
+    const dispose = register('conversation.input.dock:amp', {
+      name: 'conversation.input.dock',
+      id: 'deepseek-coordination.amp',
+      order: 90,
+      locale: NS,
+    }, AmpPanel)
+    return dispose
   })
 
   ctx.slots.inject('settings.section', () => {

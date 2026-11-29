@@ -15,6 +15,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [Repository history](README.md#repository-history-and-license). `Auto-commit: typecheck-passing snapshot`
 > commits are internal checkpoints, not releases.
 
+## [0.31.3] - 2026-11-29
+
+### Changed
+
+- **The plugin no longer intercepts approval or question dialogs.**
+  `dialogs.attach` is gone from activation and from the per-agent hook, so DSH
+  renders its own approval and question dialogs again. The intercept existed to
+  restyle those callbacks, but it captured the request into a host queue that
+  only the plugin's own modal could answer.
+- **The conversation dock no longer hosts a polling seat.** The
+  `conversation.input.dock` notifications seat (`NotificationHost` +
+  `DialogHost`) is removed; the dock now carries the AMP status panel alone.
+  That seat re-mounted on every session switch and immediately polled
+  `/takeover/pending`, which is the switch latency this release removes.
+
+### Fixed
+
+- **A captured question can no longer strand a turn.** With no renderer mounted
+  the queue kept the request open while DSH waited on it, so a turn could look
+  frozen; when the renderer did mount late, the dialog sometimes never appeared.
+  Both paths disappear with the interception.
+
+### Removed
+
+- **The dialog-interception test suite.** `test/dialogGate.test.mjs` asserted the
+  prepended waterfalls, the polled queue and the timed wait claim; eleven of its
+  cases described behaviour this release deletes. The `/dialogs/*` routes stay
+  registered for compatibility, but nothing attaches the gate, so they report an
+  empty queue.
+
+### Verified
+
+- `npm run typecheck` clean.
+- `npm test`: **222/222** pass.
+
 ## [0.31.2] - 2026-11-18
 
 ### Changed
